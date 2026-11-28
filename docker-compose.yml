@@ -1,7 +1,10 @@
+# Pinned so the volume/container names don't change if the project folder is renamed.
+name: libretranslate-cli
+
 services:
   libretranslate:
     image: libretranslate/libretranslate:${LT_IMAGE_TAG:-latest}
-    container_name: libretranslate
+    container_name: libretranslate-cli
     restart: "no"
     ports:
       - "${LT_PORT:-5000}:5000"
