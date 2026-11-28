@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import time
+from importlib import resources
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -25,6 +26,8 @@ _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 
 DEFAULT_IDLE_MINUTES = 15.0
+# Matches `name:` in docker-compose.yml.
+COMPOSE_PROJECT = "libretranslate-cli"
 
 
 class DockerError(Exception):
@@ -34,26 +37,34 @@ class DockerError(Exception):
 # --------------------------------------------------------------------------- config
 
 def find_compose_file() -> Path:
-    candidates = []
-    if os.environ.get("LT_COMPOSE_FILE"):
-        candidates.append(Path(os.environ["LT_COMPOSE_FILE"]))
-    candidates.append(Path.cwd() / "docker-compose.yml")
-    # repo root when installed in editable mode: src/lt_cli/server.py -> ../../
-    candidates.append(Path(__file__).resolve().parents[2] / "docker-compose.yml")
-    for c in candidates:
-        if c.is_file():
-            return c.resolve()
-    raise FileNotFoundError(
-        "docker-compose.yml not found; set LT_COMPOSE_FILE or run from the project directory"
-    )
+    """LBT_COMPOSE_FILE if set, otherwise the docker-compose.yml shipped inside the package."""
+    if os.environ.get("LBT_COMPOSE_FILE"):
+        path = Path(os.environ["LBT_COMPOSE_FILE"]).expanduser()
+    else:
+        path = Path(str(resources.files(__package__) / "docker-compose.yml"))
+    if not path.is_file():
+        raise FileNotFoundError(f"compose file not found: {path}")
+    return path.resolve()
+
+
+def config_file() -> Path:
+    """User settings: LBT_CONFIG if set, else ~/.config/lbt/.env (%APPDATA%\\lbt\\.env on Windows)."""
+    if os.environ.get("LBT_CONFIG"):
+        return Path(os.environ["LBT_CONFIG"]).expanduser()
+    if IS_WIN:
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    return base / "lbt" / ".env"
 
 
 def load_dotenv() -> None:
-    """Use the project's .env as defaults (real environment variables take precedence)."""
-    try:
-        path = find_compose_file().parent / ".env"
-    except FileNotFoundError:
-        return
+    """Use the user's config file as defaults (real environment variables take precedence).
+
+    The values end up in os.environ, so `docker compose` (a child process) sees them too
+    and uses them to fill in docker-compose.yml.
+    """
+    path = config_file()
     if not path.is_file():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -65,15 +76,15 @@ def load_dotenv() -> None:
 
 
 def idle_timeout_seconds() -> float:
-    """LT_IDLE_TIMEOUT in minutes; 0 or negative disables auto-stop."""
+    """LBT_IDLE_TIMEOUT in minutes; 0 or negative disables auto-stop."""
     try:
-        return float(os.environ.get("LT_IDLE_TIMEOUT", DEFAULT_IDLE_MINUTES)) * 60
+        return float(os.environ.get("LBT_IDLE_TIMEOUT", DEFAULT_IDLE_MINUTES)) * 60
     except ValueError:
         return DEFAULT_IDLE_MINUTES * 60
 
 
 def autostart_enabled() -> bool:
-    return os.environ.get("LT_AUTOSTART", "1").strip().lower() not in {"0", "false", "no", "off"}
+    return os.environ.get("LBT_AUTOSTART", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
 def is_local(url: str) -> bool:
@@ -92,6 +103,15 @@ def compose(*args: str, capture: bool = False) -> subprocess.CompletedProcess:
         if IS_WIN:
             kwargs["creationflags"] = _CREATE_NO_WINDOW
     return subprocess.run(["docker", "compose", "-f", str(f), *args], **kwargs)
+
+
+def stop_project() -> None:
+    """Stop the container by project name. Unlike compose(), this needs no compose file,
+    so it still works after a package upgrade has removed the file this watcher started with."""
+    kwargs: dict = dict(capture_output=True)
+    if IS_WIN:
+        kwargs["creationflags"] = _CREATE_NO_WINDOW
+    subprocess.run(["docker", "compose", "-p", COMPOSE_PROJECT, "stop"], **kwargs)
 
 
 def wait_ready(url: str, timeout: float, progress: bool = True) -> bool:
@@ -125,7 +145,7 @@ def ensure_running(url: str) -> None:
     """Start the local container if the API isn't answering (no-op when it is)."""
     if LibreTranslate(url, timeout=3).is_ready():
         return
-    print("lt: starting LibreTranslate", end="", file=sys.stderr, flush=True)
+    print("lbt: starting LibreTranslate", end="", file=sys.stderr, flush=True)
     try:
         took = start(url)
     except Exception:
@@ -141,7 +161,7 @@ def state_dir() -> Path:
         base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     else:
         base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
-    d = base / "lt-cli"
+    d = base / "lbt"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -218,8 +238,8 @@ def spawn_watcher() -> None:
     exe = Path(sys.executable)
     if IS_WIN and (exe.parent / "pythonw.exe").is_file():
         exe = exe.parent / "pythonw.exe"  # no console window
-    cmd = [str(exe), "-m", "lt_cli.server", "--watch"]
-    env = {**os.environ, "LT_COMPOSE_FILE": str(find_compose_file())}
+    cmd = [str(exe), "-m", "lbt.server", "--watch"]
+    env = {**os.environ, "LBT_COMPOSE_FILE": str(find_compose_file())}
     kwargs: dict = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL, env=env, close_fds=True)
     if IS_WIN:
@@ -252,7 +272,7 @@ def watch() -> int:
                 return 0
             idle = time.time() - last_activity()
             if idle >= timeout:
-                compose("stop", capture=True)
+                stop_project()
                 return 0
             time.sleep(min(timeout - idle + 1, 3600))
     finally:

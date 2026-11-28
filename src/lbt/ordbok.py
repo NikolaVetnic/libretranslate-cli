@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 API = "https://ord.uib.no"
-USER_AGENT = "lt-cli (LibreTranslate CLI dictionary lookup)"
+USER_AGENT = "lbt (LibreTranslate CLI dictionary lookup)"
 CONCEPTS_MAX_AGE = 30 * 24 * 3600
 
 

@@ -1,4 +1,4 @@
-"""`lt` - translate text from the command line using a local LibreTranslate server."""
+"""`lbt` - translate text from the command line using a local LibreTranslate server."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ EXIT_UNREACHABLE = 3
 # --------------------------------------------------------------------------- helpers
 
 def _err(msg: str) -> None:
-    print(f"lt: {msg}", file=sys.stderr)
+    print(f"lbt: {msg}", file=sys.stderr)
 
 
 def _client(args: argparse.Namespace) -> LibreTranslate:
@@ -521,7 +521,7 @@ def _check_lines(S: Style, r: checker.CheckResult, args: argparse.Namespace) -> 
 
 
 def _check_one(args: argparse.Namespace, text: str) -> None:
-    model = args.model or os.environ.get("LT_CHECK_MODEL") or checker.DEFAULT_MODEL
+    model = args.model or os.environ.get("LBT_CHECK_MODEL") or checker.DEFAULT_MODEL
     spin = _Spinner(f"Checking with Claude ({model})…",
                     is_terminal(sys.stderr) and not args.json and args.style.color)
     with spin:
@@ -588,7 +588,7 @@ def cmd_logs(args: argparse.Namespace) -> int:
 def _print_idle_info() -> None:
     timeout = server.idle_timeout_seconds()
     if timeout <= 0:
-        print("      auto-stop disabled (LT_IDLE_TIMEOUT=0)")
+        print("      auto-stop disabled (LBT_IDLE_TIMEOUT=0)")
         return
     idle = time.time() - server.last_activity()
     left = max(timeout - idle, 0)
@@ -614,44 +614,44 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
-    default_url = os.environ.get("LT_URL") or f"http://localhost:{os.environ.get('LT_PORT', '5000')}"
+    default_url = os.environ.get("LBT_URL") or f"http://localhost:{os.environ.get('LBT_PORT', '5000')}"
     common.add_argument("--url", default=default_url,
-                        help=f"LibreTranslate base URL (env LT_URL, default {default_url})")
-    common.add_argument("--api-key", default=os.environ.get("LT_API_KEY"),
-                        help="API key if the server requires one (env LT_API_KEY)")
+                        help=f"LibreTranslate base URL (env LBT_URL, default {default_url})")
+    common.add_argument("--api-key", default=os.environ.get("LBT_API_KEY"),
+                        help="API key if the server requires one (env LBT_API_KEY)")
     common.add_argument("--timeout", type=float, default=120.0, help="request timeout in seconds")
     common.add_argument("--json", action="store_true", help="print raw JSON response")
     common.add_argument("--color", choices=["auto", "always", "never"], default="auto",
-                        help="colors/emoji (default auto: on in a terminal, unless LT_PRETTY=0)")
+                        help="colors/emoji (default auto: on in a terminal, unless LBT_PRETTY=0)")
 
     p = argparse.ArgumentParser(
-        prog="lt",
+        prog="lbt",
         description="Translate text using a local LibreTranslate server running in Docker.",
         epilog=(
             "examples:\n"
-            '  lt "Good morning" -t nb       translate (source auto-detected)\n'
-            "  echo Hallo | lt -t en         translate piped text\n"
-            "  lt -F notes.txt -s en -t nb   translate a file\n"
-            "  lt -t nb                      interactive mode\n"
-            '  lt detect "Good morning"      detect language\n'
-            "  lt languages                  list installed languages\n"
-            "  lt word skrev                 dictionary: forms + meanings (same as: ltw skrev)\n"
-            '  lt check "Jeg liker å spiser" grammar check with explanations (same as: ltc ...)\n'
-            "  lt status                     is the server up, and when will it auto-stop?\n"
-            "\nA bare `lt ...` without a subcommand means `lt translate ...`.\n"
-            "The container starts automatically when needed and stops after LT_IDLE_TIMEOUT\n"
-            "minutes without use (default 15; 0 = never). Settings are read from the project's .env."
+            '  lbt "Good morning" -t nb       translate (source auto-detected)\n'
+            "  echo Hallo | lbt -t en         translate piped text\n"
+            "  lbt -F notes.txt -s en -t nb   translate a file\n"
+            "  lbt -t nb                      interactive mode\n"
+            '  lbt detect "Good morning"      detect language\n'
+            "  lbt languages                  list installed languages\n"
+            "  lbt word skrev                 dictionary: forms + meanings (same as: lbtw skrev)\n"
+            '  lbt check "Jeg liker å spiser" grammar check with explanations (same as: lbtc ...)\n'
+            "  lbt status                     is the server up, and when will it auto-stop?\n"
+            "\nA bare `lbt ...` without a subcommand means `lbt translate ...`.\n"
+            "The container starts automatically when needed and stops after LBT_IDLE_TIMEOUT\n"
+            "minutes without use (default 15; 0 = never). Settings are read from ~/.config/lbt/.env."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--version", action="version", version=f"lt {__version__}")
+    p.add_argument("--version", action="version", version=f"lbt {__version__}")
     sub = p.add_subparsers(dest="command", metavar="COMMAND")
 
     t = sub.add_parser("translate", aliases=["t"], parents=[common], help="translate text (default)")
     t.add_argument("text", nargs="*", help="text to translate (omit to read stdin / go interactive)")
-    t.add_argument("-t", "--to", default=os.environ.get("LT_TARGET", "en"),
-                   help="target language code (env LT_TARGET, default en)")
-    t.add_argument("-s", "--from", dest="source", default=os.environ.get("LT_SOURCE", "auto"),
+    t.add_argument("-t", "--to", default=os.environ.get("LBT_TARGET", "en"),
+                   help="target language code (env LBT_TARGET, default en)")
+    t.add_argument("-s", "--from", dest="source", default=os.environ.get("LBT_SOURCE", "auto"),
                    help="source language code (default auto)")
     t.add_argument("-F", "--file", help="read text from a UTF-8 file")
     t.add_argument("--format", choices=["text", "html"], default="text", help="input format")
@@ -696,7 +696,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("-F", "--file", help="read text from a UTF-8 file")
     c.add_argument("--nn", dest="dict", action="store_const", const="nn", default="bm",
                    help="check Nynorsk instead of Bokmål")
-    c.add_argument("-m", "--model", help=f"Claude model (env LT_CHECK_MODEL, default {checker.DEFAULT_MODEL})")
+    c.add_argument("-m", "--model", help=f"Claude model (env LBT_CHECK_MODEL, default {checker.DEFAULT_MODEL})")
     c.add_argument("-o", "--only-corrected", action="store_true", help="print only the corrected text")
     c.add_argument("-v", "--verbose", action="store_true", help="show model and time taken")
     c.set_defaults(func=cmd_check)
@@ -708,7 +708,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     dn = sub.add_parser("down", parents=[common], help="stop and remove the container")
     dn.add_argument("-v", "--volumes", action="store_true",
-                    help="also delete downloaded models (needed after changing LT_LOAD_ONLY)")
+                    help="also delete downloaded models (needed after changing LBT_LOAD_ONLY)")
     dn.set_defaults(func=cmd_down)
     sub.add_parser("status", parents=[common], help="show whether the server is up and when it will auto-stop").set_defaults(func=cmd_status)
 
@@ -720,23 +720,23 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _preset(source: str, target: str):
-    """Entry point that runs `lt translate -s SOURCE -t TARGET <args>`."""
+    """Entry point that runs `lbt translate -s SOURCE -t TARGET <args>`."""
     def entry() -> int:
         return main(["translate", "-s", source, "-t", target, *sys.argv[1:]])
     return entry
 
 
-main_nb_en = _preset("nb", "en")  # `ltn`: Norwegian -> English
-main_en_nb = _preset("en", "nb")  # `lte`: English -> Norwegian
+main_nb_en = _preset("nb", "en")  # `lbtn`: Norwegian -> English
+main_en_nb = _preset("en", "nb")  # `lbte`: English -> Norwegian
 
 
 def main_check() -> int:
-    """`ltc`: Norwegian grammar check."""
+    """`lbtc`: Norwegian grammar check."""
     return main(["check", *sys.argv[1:]])
 
 
 def main_word() -> int:
-    """`ltw`: Norwegian dictionary lookup."""
+    """`lbtw`: Norwegian dictionary lookup."""
     return main(["word", *sys.argv[1:]])
 
 
@@ -760,7 +760,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     except LTUnreachable as e:
         local_auto = server.is_local(args.url) and server.autostart_enabled()
-        _err(f"{e}" if local_auto else f"{e}\n    is the container running? try: lt up")
+        _err(f"{e}" if local_auto else f"{e}\n    is the container running? try: lbt up")
         return EXIT_UNREACHABLE
     except DockerError as e:
         _err(str(e))

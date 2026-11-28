@@ -90,16 +90,16 @@ class CheckResult:
 
 
 def claude_binary() -> str:
-    exe = os.environ.get("LT_CLAUDE_BIN") or shutil.which("claude")
+    exe = os.environ.get("LBT_CLAUDE_BIN") or shutil.which("claude")
     if not exe:
         raise CheckError("Claude Code CLI ('claude') not found on PATH; install it "
-                         "(https://claude.com/claude-code) or set LT_CLAUDE_BIN")
+                         "(https://claude.com/claude-code) or set LBT_CLAUDE_BIN")
     return exe
 
 
 def check(text: str, dictionary: str = "bm", model: str | None = None,
           workdir: Path | None = None) -> CheckResult:
-    model = model or os.environ.get("LT_CHECK_MODEL") or DEFAULT_MODEL
+    model = model or os.environ.get("LBT_CHECK_MODEL") or DEFAULT_MODEL
     system = SYSTEM_PROMPT.format(
         language=LANGUAGE[dictionary],
         dictionary="Bokmålsordboka" if dictionary == "bm" else "Nynorskordboka",
@@ -114,7 +114,7 @@ def check(text: str, dictionary: str = "bm", model: str | None = None,
         "--output-format", "json",
         "--json-schema", json.dumps(SCHEMA),
     ]
-    effort = os.environ.get("LT_CHECK_EFFORT", "").strip()
+    effort = os.environ.get("LBT_CHECK_EFFORT", "").strip()
     if effort:  # low | medium | high | xhigh | max; unset = Claude Code's default
         cmd += ["--effort", effort]
     try:

@@ -2,10 +2,10 @@
 
 Controls (first match wins):
   --color always|never|auto   CLI flag
-  LT_PRETTY=0                 plain output (set in .env; default 1 = pretty)
+  LBT_PRETTY=0                 plain output (set in .env; default 1 = pretty)
   NO_COLOR=1                  disable colors (https://no-color.org)
   FORCE_COLOR=1               enable colors even when piped
-  LT_EMOJI=0                  keep colors but drop emoji
+  LBT_EMOJI=0                  keep colors but drop emoji
 
 In auto mode styling is only used when stdout is a terminal, so piped or
 redirected output stays plain text.
@@ -101,7 +101,7 @@ def make_style(mode: str = "auto", stream=None) -> Style:
     stream = stream or sys.stdout
     if mode == "always":
         color = True
-    elif mode == "never" or not _env_flag("LT_PRETTY", True):
+    elif mode == "never" or not _env_flag("LBT_PRETTY", True):
         color = False
     elif os.environ.get("NO_COLOR"):
         color = False
@@ -111,7 +111,7 @@ def make_style(mode: str = "auto", stream=None) -> Style:
         color = is_terminal(stream)
     if color:
         _enable_windows_vt()
-    return Style(color, _env_flag("LT_EMOJI", True))
+    return Style(color, _env_flag("LBT_EMOJI", True))
 
 
 def _env_flag(name: str, default: bool) -> bool:
