@@ -159,7 +159,10 @@ $ lbtc "Jeg har skrivet et brev til min venn igår."
      In Norwegian, the possessive normally comes after a definite noun: «vennen min». …
   3. igår → i går  [spelling]
      «I går» is written as two words.
+📋 Copied to clipboard.
 ```
+
+The corrected text (or your original, if there were no mistakes) is copied to the clipboard automatically, so you can paste it straight back where you were writing. With several files, their corrected texts are joined with blank lines. This uses `pbcopy` on macOS, `clip` on Windows and `wl-copy`, `xclip` or `xsel` on Linux. Pass `--no-copy` to turn it off.
 
 ```text
 lbtc "Jeg liker å spiser fisk."      # check a sentence
@@ -168,6 +171,7 @@ Get-Content brev.txt | lbtc           # piped text
 lbtc -o "..." > rettet.txt            # only the corrected text
 lbtc --nn "..."                      # Nynorsk
 lbtc -m opus "..."                   # a different model (default: sonnet)
+lbtc --no-copy "..."                 # don't copy the result to the clipboard
 lbtc                                 # interactive: type sentences at the sjekk> prompt
 ```
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -105,6 +107,7 @@ def cmd_translate(args: argparse.Namespace) -> int:
             print(_format_result(res, args))
 
     many = len(inputs) > 1
+    corrected: list[str] = []
     for i, (label, text) in enumerate(inputs):
         if many:
             print(f"{'' if i == 0 else chr(10)}==> {label} <==")
@@ -520,7 +523,39 @@ def _check_lines(S: Style, r: checker.CheckResult, args: argparse.Namespace) -> 
     return lines
 
 
-def _check_one(args: argparse.Namespace, text: str) -> None:
+def _copy_to_clipboard(text: str) -> bool:
+    """Put text on the system clipboard. Returns False if no clipboard tool worked."""
+    if sys.platform == "darwin":
+        candidates = [(["pbcopy"], "utf-8")]
+    elif sys.platform == "win32":
+        candidates = [(["clip"], "utf-16")]  # clip.exe reads UTF-16 (with BOM) correctly
+    else:
+        candidates = [(["wl-copy"], "utf-8"),
+                      (["xclip", "-selection", "clipboard"], "utf-8"),
+                      (["xsel", "--clipboard", "--input"], "utf-8")]
+    for cmd, enc in candidates:
+        if not shutil.which(cmd[0]):
+            continue
+        try:
+            subprocess.run(cmd, input=text.encode(enc), check=True, timeout=5,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return False
+
+
+def _copy_checked(args: argparse.Namespace, text: str) -> None:
+    if args.no_copy or not text:
+        return
+    if _copy_to_clipboard(text):
+        if not (args.json or args.only_corrected) and is_terminal(sys.stderr):
+            print(args.style.icon("📋", "") + args.style("Copied to clipboard.", "dim"), file=sys.stderr)
+    else:
+        _err("could not copy to clipboard (no pbcopy/clip/wl-copy/xclip/xsel found)")
+
+
+def _check_one(args: argparse.Namespace, text: str) -> str:
     model = args.model or os.environ.get("LBT_CHECK_MODEL") or checker.DEFAULT_MODEL
     spin = _Spinner(f"Checking with Claude ({model})…",
                     is_terminal(sys.stderr) and not args.json and args.style.color)
@@ -530,6 +565,7 @@ def _check_one(args: argparse.Namespace, text: str) -> None:
         print(json.dumps(asdict(r), ensure_ascii=False, indent=2))
     else:
         print("\n".join(_check_lines(args.style, r, args)))
+    return r.corrected
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -547,7 +583,7 @@ def cmd_check(args: argparse.Namespace) -> int:
                 return 0
             if line:
                 try:
-                    _check_one(args, line)
+                    _copy_checked(args, _check_one(args, line))
                 except checker.CheckError as e:
                     _err(str(e))
                 print()
@@ -560,7 +596,8 @@ def cmd_check(args: argparse.Namespace) -> int:
             if not many:
                 return EXIT_ERROR
             continue
-        _check_one(args, text)
+        corrected.append(_check_one(args, text))
+    _copy_checked(args, "\n\n".join(corrected))
     return 0
 
 
@@ -699,6 +736,8 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("-m", "--model", help=f"Claude model (env LBT_CHECK_MODEL, default {checker.DEFAULT_MODEL})")
     c.add_argument("-o", "--only-corrected", action="store_true", help="print only the corrected text")
     c.add_argument("-v", "--verbose", action="store_true", help="show model and time taken")
+    c.add_argument("--no-copy", action="store_true",
+                   help="don't copy the corrected text to the clipboard")
     c.set_defaults(func=cmd_check)
 
     u = sub.add_parser("up", parents=[common], help="start the LibreTranslate container")
