@@ -107,7 +107,6 @@ def cmd_translate(args: argparse.Namespace) -> int:
             print(_format_result(res, args))
 
     many = len(inputs) > 1
-    corrected: list[str] = []
     for i, (label, text) in enumerate(inputs):
         if many:
             print(f"{'' if i == 0 else chr(10)}==> {label} <==")
@@ -588,6 +587,7 @@ def cmd_check(args: argparse.Namespace) -> int:
                     _err(str(e))
                 print()
     many = len(inputs) > 1
+    corrected: list[str] = []
     for i, (label, text) in enumerate(inputs):
         if many:
             print(f"{'' if i == 0 else chr(10)}{args.style('==> ' + str(label) + ' <==', 'bold')}")
